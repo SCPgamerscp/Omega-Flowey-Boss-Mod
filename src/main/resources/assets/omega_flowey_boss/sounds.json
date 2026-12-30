@@ -1,0 +1,277 @@
+{
+  "music.intro": {
+    "category": "record",
+    "subtitle": "subtitles.omega_flowey_boss.music.intro",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:music/intro",
+        "stream": true
+      }
+    ]
+  },
+  "music.phase_normal": {
+    "category": "record",
+    "subtitle": "subtitles.omega_flowey_boss.music.phase_normal",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:music/phase_normal",
+        "stream": true
+      }
+    ]
+  },
+  "music.soul_minigame": {
+    "category": "record",
+    "subtitle": "subtitles.omega_flowey_boss.music.soul_minigame",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:music/soul_minigame",
+        "stream": true
+      }
+    ]
+  },
+  "music.finale": {
+    "category": "record",
+    "subtitle": "subtitles.omega_flowey_boss.music.finale",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:music/finale",
+        "stream": true
+      }
+    ]
+  },
+  "music.gameover_mercy": {
+    "category": "record",
+    "subtitle": "subtitles.omega_flowey_boss.music.gameover_mercy",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:music/gameover_mercy",
+        "stream": true
+      }
+    ]
+  },
+  "sfx.laugh": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.laugh",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/laugh"
+      }
+    ]
+  },
+  "sfx.static_noise": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.static_noise",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/static_noise"
+      }
+    ]
+  },
+  "sfx.save_sound": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.save_sound",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/save_sound"
+      }
+    ]
+  },
+  "sfx.load_sound": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.load_sound",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/load_sound"
+      }
+    ]
+  },
+  "sfx.text_beep": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.text_beep",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/text_beep"
+      }
+    ]
+  },
+  "sfx.warning_alarm": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.warning_alarm",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/warning_alarm"
+      }
+    ]
+  },
+  "sfx.flamethrower": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.flamethrower",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/flamethrower"
+      }
+    ]
+  },
+  "sfx.shuriken": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.shuriken",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/shuriken"
+      }
+    ]
+  },
+  "sfx.pellet": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.pellet",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/pellet"
+      }
+    ]
+  },
+  "sfx.nuke_drop": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.nuke_drop",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/nuke_drop"
+      }
+    ]
+  },
+  "sfx.nuke_explode": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.nuke_explode",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/nuke_explode"
+      }
+    ]
+  },
+  "sfx.vine_thrust": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.vine_thrust",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/vine_thrust"
+      }
+    ]
+  },
+  "sfx.flytrap_inhale": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.flytrap_inhale",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/flytrap_inhale"
+      }
+    ]
+  },
+  "sfx.finger_gun": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.finger_gun",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/finger_gun"
+      }
+    ]
+  },
+  "sfx.hyper_laser": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.hyper_laser",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/hyper_laser"
+      }
+    ]
+  },
+  "sfx.soul_knife": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_knife",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_knife"
+      }
+    ]
+  },
+  "sfx.soul_glove": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_glove",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_glove"
+      }
+    ]
+  },
+  "sfx.soul_shoe": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_shoe",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_shoe"
+      }
+    ]
+  },
+  "sfx.soul_note": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_note",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_note"
+      }
+    ]
+  },
+  "sfx.soul_pan": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_pan",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_pan"
+      }
+    ]
+  },
+  "sfx.soul_revolver": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_revolver",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_revolver"
+      }
+    ]
+  },
+  "sfx.act_help": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.act_help",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/act_help"
+      }
+    ]
+  },
+  "sfx.heal_chime": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.heal_chime",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/heal_chime"
+      }
+    ]
+  },
+  "sfx.fight_slash": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.fight_slash",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/fight_slash"
+      }
+    ]
+  },
+  "sfx.soul_revolt": {
+    "category": "hostile",
+    "subtitle": "subtitles.omega_flowey_boss.sfx.soul_revolt",
+    "sounds": [
+      {
+        "name": "omega_flowey_boss:sfx/soul_revolt"
+      }
+    ]
+  }
+}

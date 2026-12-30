@@ -1,0 +1,72 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "pot": "omega_flowey_boss:block/flowey_pot",
+    "stem": "omega_flowey_boss:block/flowey_stem",
+    "petal": "omega_flowey_boss:block/flowey_petal",
+    "face": "omega_flowey_boss:block/flowey_pot_face",
+    "particle": "omega_flowey_boss:block/flowey_pot"
+  },
+  "elements": [
+    {
+      "from": [5, 0, 5],
+      "to": [11, 5, 11],
+      "faces": {
+        "north": {"texture": "#pot"},
+        "south": {"texture": "#pot"},
+        "east": {"texture": "#pot"},
+        "west": {"texture": "#pot"},
+        "up": {"texture": "#pot"},
+        "down": {"texture": "#pot"}
+      }
+    },
+    {
+      "from": [4.5, 5, 4.5],
+      "to": [11.5, 6.5, 11.5],
+      "faces": {
+        "north": {"texture": "#pot"},
+        "south": {"texture": "#pot"},
+        "east": {"texture": "#pot"},
+        "west": {"texture": "#pot"},
+        "up": {"texture": "#pot"},
+        "down": {"texture": "#pot"}
+      }
+    },
+    {
+      "from": [7.2, 6, 7.2],
+      "to": [8.8, 10.5, 8.8],
+      "faces": {
+        "north": {"texture": "#stem"},
+        "south": {"texture": "#stem"},
+        "east": {"texture": "#stem"},
+        "west": {"texture": "#stem"},
+        "up": {"texture": "#stem"},
+        "down": {"texture": "#stem"}
+      }
+    },
+    {
+      "from": [5.5, 9.5, 7.3],
+      "to": [10.5, 14.5, 8.7],
+      "faces": {
+        "north": {"texture": "#petal"},
+        "south": {"texture": "#petal"},
+        "east": {"texture": "#petal"},
+        "west": {"texture": "#petal"},
+        "up": {"texture": "#petal"},
+        "down": {"texture": "#petal"}
+      }
+    },
+    {
+      "from": [6.3, 10.3, 6.9],
+      "to": [9.7, 13.7, 9.1],
+      "faces": {
+        "north": {"texture": "#face"},
+        "south": {"texture": "#face"},
+        "east": {"texture": "#petal"},
+        "west": {"texture": "#petal"},
+        "up": {"texture": "#petal"},
+        "down": {"texture": "#petal"}
+      }
+    }
+  ]
+}

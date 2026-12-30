@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "omega_flowey_boss:item/soul_boots"
+  }
+}

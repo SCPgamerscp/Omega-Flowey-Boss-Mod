@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "omega_flowey_boss:item/omega_seed"
+  }
+}

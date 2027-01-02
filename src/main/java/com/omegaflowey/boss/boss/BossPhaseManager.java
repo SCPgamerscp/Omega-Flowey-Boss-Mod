@@ -23,6 +23,12 @@ public class BossPhaseManager {
     public static final double NORMAL_ARMOR = 30.0;
     public static final double NORMAL_ARMOR_TOUGHNESS = 20.0;
 
+    // Butterscotch Pie homage debuff: 8s (160 ticks) of 1/3 defense & +80% damage taken, 30s (600 ticks) shared cooldown
+    public static final int PIE_WEAKNESS_DURATION_TICKS = 160;
+    public static final int PIE_WEAKNESS_COOLDOWN_TICKS = 600;
+    public static final double PIE_DEFENSE_DIVISOR = 3.0;
+    public static final float PIE_DAMAGE_TAKEN_MULTIPLIER = 1.8f;
+
     // Thresholds triggering each of the 6 Soul phases (index 0..5)
     public static final double[] SOUL_HP_THRESHOLDS = {0.85, 0.70, 0.55, 0.40, 0.25, 0.10};
     public static final double SAVE_OVERWRITE_THRESHOLD = 0.35;
@@ -33,6 +39,8 @@ public class BossPhaseManager {
     private boolean saveOverwriteUsed = false;
     private boolean finaleEntered = false;
     private int stageTicks = 0;
+    private int pieWeaknessTicks = 0;
+    private int pieWeaknessCooldownTicks = 0;
 
     public Stage getStage() {
         return stage;
@@ -58,6 +66,34 @@ public class BossPhaseManager {
         return stageTicks;
     }
 
+    public boolean isPieWeakened() {
+        return pieWeaknessTicks > 0 && (stage == Stage.NORMAL_CYCLE || stage == Stage.FINALE);
+    }
+
+    public int getPieWeaknessTicks() {
+        return pieWeaknessTicks;
+    }
+
+    public int getPieWeaknessCooldownTicks() {
+        return pieWeaknessCooldownTicks;
+    }
+
+    /**
+     * Activates the 8-second Butterscotch Pie memory-flinch debuff (1/3 defense, +80% damage taken)
+     * during NORMAL_CYCLE or FINALE, guarded by a shared 30-second boss cooldown.
+     */
+    public boolean tryActivatePieWeakness() {
+        if (stage != Stage.NORMAL_CYCLE && stage != Stage.FINALE) {
+            return false;
+        }
+        if (pieWeaknessCooldownTicks > 0) {
+            return false;
+        }
+        this.pieWeaknessTicks = PIE_WEAKNESS_DURATION_TICKS;
+        this.pieWeaknessCooldownTicks = PIE_WEAKNESS_COOLDOWN_TICKS;
+        return true;
+    }
+
     public SoulType getActiveSoul() {
         return SoulType.byIndex(currentCycle);
     }
@@ -79,10 +115,18 @@ public class BossPhaseManager {
         this.saveOverwriteUsed = false;
         this.finaleEntered = false;
         this.stageTicks = 0;
+        this.pieWeaknessTicks = 0;
+        this.pieWeaknessCooldownTicks = 0;
     }
 
     public void tickStage() {
         this.stageTicks++;
+        if (this.pieWeaknessTicks > 0) {
+            this.pieWeaknessTicks--;
+        }
+        if (this.pieWeaknessCooldownTicks > 0) {
+            this.pieWeaknessCooldownTicks--;
+        }
     }
 
     public void forceStage(Stage newStage, int cycle) {
@@ -93,6 +137,7 @@ public class BossPhaseManager {
             this.finaleEntered = true;
         }
         this.stageTicks = 0;
+        this.pieWeaknessTicks = 0;
     }
 
     public boolean updateFromHpRatio(double hpRatio) {
@@ -166,31 +211,35 @@ public class BossPhaseManager {
     public void markDefeated() {
         stage = Stage.DEFEATED;
         stageTicks = 0;
+        pieWeaknessTicks = 0;
     }
 
     /**
-     * Active Armor attribute value: 30.0 during Normal Cycles, 0.0 during Finale!
+     * Active Armor attribute value: 30.0 during Normal Cycles (10.0 while weakened by Butterscotch Pie),
+     * 0.0 during Finale!
      */
     public double getActiveArmor() {
-        return (stage == Stage.FINALE) ? 0.0 : NORMAL_ARMOR;
+        double base = (stage == Stage.FINALE) ? 0.0 : NORMAL_ARMOR;
+        return isPieWeakened() ? (base / PIE_DEFENSE_DIVISOR) : base;
     }
 
     /**
-     * Active Armor Toughness attribute value: 20.0 during Normal Cycles, 0.0 during Finale!
+     * Active Armor Toughness attribute value: 20.0 during Normal Cycles (~6.67 while weakened by Butterscotch Pie),
+     * 0.0 during Finale!
      */
     public double getActiveArmorToughness() {
-        return (stage == Stage.FINALE) ? 0.0 : NORMAL_ARMOR_TOUGHNESS;
+        double base = (stage == Stage.FINALE) ? 0.0 : NORMAL_ARMOR_TOUGHNESS;
+        return isPieWeakened() ? (base / PIE_DEFENSE_DIVISOR) : base;
     }
 
     /**
-     * Uses exact player weapon damage (1.0x) so Netherite Sword = 8 (subject to Armor 30/Toughness 20 in normal
-     * cycles and unreduced 0 armor in Finale).
+     * Uses exact player weapon damage (1.0x), or 1.8x (+80%) during the 8-second Butterscotch Pie weakness window.
      */
     public float getDamageTakenMultiplier() {
         if (isInvulnerable()) {
             return 0.0f;
         }
-        return 1.0f;
+        return isPieWeakened() ? PIE_DAMAGE_TAKEN_MULTIPLIER : 1.0f;
     }
 
     public static float getPartDamageMultiplier(String partName) {

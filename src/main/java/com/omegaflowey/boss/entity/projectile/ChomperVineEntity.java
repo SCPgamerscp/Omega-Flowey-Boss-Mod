@@ -1,5 +1,6 @@
 package com.omegaflowey.boss.entity.projectile;
 
+import com.omegaflowey.boss.entity.OmegaFloweyEntity;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -94,23 +95,25 @@ public class ChomperVineEntity extends Mob implements GeoEntity {
             }
         }
         if (target != null && target.isAlive()) {
-            Vec3 diff = target.getEyePosition().subtract(this.position());
+            Vec3 targetCenter = target.position().add(0, target.getBbHeight() * 0.5, 0);
+            Vec3 diff = targetCenter.subtract(this.position());
             double dist = diff.length();
-            if (dist > 0.5) {
+            if (dist > 0.4) {
                 Vec3 dir = diff.normalize();
                 Vec3 side = new Vec3(-dir.z, 0, dir.x);
-                Vec3 wobble = side.scale(Math.sin(lifeTicks * 0.28 + phaseOffset) * 0.34)
-                        .add(0, Math.cos(lifeTicks * 0.22 + phaseOffset) * 0.18, 0);
-                Vec3 vel = dir.scale(0.48).add(wobble);
+                Vec3 wobble = side.scale(Math.sin(lifeTicks * 0.28 + phaseOffset) * 0.28)
+                        .add(0, Math.cos(lifeTicks * 0.22 + phaseOffset) * 0.14, 0);
+                Vec3 vel = dir.scale(0.52).add(wobble);
                 this.setDeltaMovement(vel);
                 float yaw = (float) Math.toDegrees(Math.atan2(-dir.x, dir.z));
                 this.setYRot(yaw);
                 this.yBodyRot = yaw;
                 this.yHeadRot = yaw;
             }
-            if (dist < Math.max(2.4, target.getBbWidth() * 0.8 + 1.4) && lifeTicks % 12 == 0) {
+            if ((dist < Math.max(2.6, target.getBbWidth() * 0.9 + 1.5) || this.getBoundingBox().inflate(1.2).intersects(target.getBoundingBox()))
+                    && lifeTicks % 12 == 0) {
                 if (!(target instanceof Player pl) || (!pl.isCreative() && !pl.isSpectator())) {
-                    target.hurt(this.damageSources().mobAttack(this), 13.0f);
+                    OmegaFloweyEntity.hurtCombatTarget(target, this.damageSources().mobAttack(this), 13.0f);
                 }
             }
         }

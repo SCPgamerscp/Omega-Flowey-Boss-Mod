@@ -31,6 +31,11 @@ public class ModItems {
             () -> new SoulConsumableItem(new Item.Properties().stacksTo(16).rarity(Rarity.RARE), SoulConsumableItem.Kind.DISH));
     public static final RegistryObject<Item> HOPE_CLOVER = ITEMS.register("hope_clover",
             () -> new SoulConsumableItem(new Item.Properties().stacksTo(8).rarity(Rarity.EPIC), SoulConsumableItem.Kind.CLOVER));
+    public static final RegistryObject<Item> BUTTERSCOTCH_PIE = ITEMS.register("butterscotch_pie",
+            () -> new ButterscotchPieItem(new Item.Properties()
+                    .durability(ButterscotchPieItem.MAX_DURABILITY)
+                    .rarity(Rarity.EPIC)
+                    .fireResistant()));
 
     // Soul Armor Set
     public static final RegistryObject<Item> SOUL_HELMET = ITEMS.register("soul_helmet",

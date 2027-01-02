@@ -131,4 +131,54 @@ public class BossLogicTest {
         pm.startPelletTrap();
         assertEquals(BossPhaseManager.Stage.DEFEATED, pm.getStage());
     }
+
+    @Test
+    void testButterscotchPieWeaknessAndCooldown() {
+        BossPhaseManager pm = new BossPhaseManager();
+        pm.startBattle();
+
+        // Normal cycle baseline: Armor 30, Toughness 20, Damage multiplier 1.0x
+        assertFalse(pm.isPieWeakened());
+        assertEquals(30.0, pm.getActiveArmor(), 0.001);
+        assertEquals(20.0, pm.getActiveArmorToughness(), 0.001);
+        assertEquals(1.0f, pm.getDamageTakenMultiplier(), 0.001f);
+
+        // Activate Butterscotch Pie weakness: 8s (160 ticks) of 1/3 armor & toughness, +80% damage taken (1.8x)
+        assertTrue(pm.tryActivatePieWeakness());
+        assertTrue(pm.isPieWeakened());
+        assertEquals(10.0, pm.getActiveArmor(), 0.001);
+        assertEquals(20.0 / 3.0, pm.getActiveArmorToughness(), 0.001);
+        assertEquals(1.8f, pm.getDamageTakenMultiplier(), 0.001f);
+
+        // Shared 30s (600 ticks) cooldown prevents re-triggering or stacking
+        assertFalse(pm.tryActivatePieWeakness());
+
+        // Advance full 160 ticks -> weakness ends, armor & multiplier restore, cooldown still active
+        for (int i = 0; i < BossPhaseManager.PIE_WEAKNESS_DURATION_TICKS; i++) {
+            pm.tickStage();
+        }
+        assertFalse(pm.isPieWeakened());
+        assertEquals(30.0, pm.getActiveArmor(), 0.001);
+        assertEquals(20.0, pm.getActiveArmorToughness(), 0.001);
+        assertEquals(1.0f, pm.getDamageTakenMultiplier(), 0.001f);
+        assertFalse(pm.tryActivatePieWeakness());
+
+        // Advance remaining 440 ticks -> cooldown finishes
+        for (int i = 0; i < BossPhaseManager.PIE_WEAKNESS_COOLDOWN_TICKS - BossPhaseManager.PIE_WEAKNESS_DURATION_TICKS; i++) {
+            pm.tickStage();
+        }
+
+        // Soul phase invulnerability blocks activation
+        pm.forceStage(BossPhaseManager.Stage.SOUL_PHASE, 0);
+        assertFalse(pm.tryActivatePieWeakness());
+        assertFalse(pm.isPieWeakened());
+
+        // Finale: Armor stays 0.0, damage taken becomes 1.8x (+80%)
+        pm.forceStage(BossPhaseManager.Stage.FINALE, 5);
+        assertTrue(pm.tryActivatePieWeakness());
+        assertTrue(pm.isPieWeakened());
+        assertEquals(0.0, pm.getActiveArmor(), 0.001);
+        assertEquals(0.0, pm.getActiveArmorToughness(), 0.001);
+        assertEquals(1.8f, pm.getDamageTakenMultiplier(), 0.001f);
+    }
 }

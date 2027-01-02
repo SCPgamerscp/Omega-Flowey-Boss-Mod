@@ -53,7 +53,7 @@ import java.util.*;
  * - Multiplayer polish: Survival-only HP scaling, auto-clear BossBar/BGM on leave (>82 blocks),
  *   multi-target Flamethrower & Hyper Laser, and comfortable Creative/Spectator viewing!
  */
-public class OmegaFloweyEntity extends Mob implements GeoEntity {
+public class OmegaFloweyEntity extends Mob implements GeoEntity, Enemy {
     public static final float BASE_MAX_HP = BossPhaseManager.DEFAULT_BASE_HP; // 9999.0f
     private static final int PERSISTENT_PROP_TICKS = 20 * 600;
 
@@ -160,14 +160,15 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
 
     /**
      * Single source of truth for Mob Battle & PvE combat targeting across all Omega Flowey attacks:
-     * - Hits Survival/Adventure players and any hostile/targeted/retaliating mob (including Mob Battle Mod targets)
-     * - Never hits Omega Flowey itself, Wild Flowey, Chomper Vines, ACT Buttons, Creative/Spectator players, or passive bystanders!
+     * - Hits Survival/Adventure players, hostile mobs (Enemy), non-passive mobs/modded bosses (Warden, Iron Golem, custom bosses),
+     *   Brain-AI aggroing mobs, Scoreboard-team opponents (Mob Battle Mod), and any targeted/retaliating entity!
+     * - Protects Omega Flowey itself, Wild Flowey, Chomper Vines, ACT Buttons, Creative/Spectator players,
+     *   and uninvolved passive farm animals / villagers / water mobs!
      */
     public static boolean isValidCombatTarget(@Nullable Entity owner, @Nullable LivingEntity candidate) {
         if (candidate == null || !candidate.isAlive() || candidate.isRemoved()) return false;
         if (candidate == owner) return false;
-        if (candidate instanceof OmegaFloweyEntity
-                || candidate instanceof WildFloweyEntity
+        if (candidate instanceof WildFloweyEntity
                 || candidate instanceof ChomperVineEntity
                 || candidate instanceof ActButtonEntity) {
             return false;
@@ -176,17 +177,64 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
             return !p.isCreative() && !p.isSpectator();
         }
         if (owner instanceof OmegaFloweyEntity boss) {
+            // Explicit target / retaliation / Mob Battle team opponent -> ALWAYS valid (even animals/villagers/other Omega Floweys!)
             if (candidate == boss.getTarget() || candidate == boss.getLastHurtByMob()) return true;
             if (boss.isHostileMob(candidate.getUUID())) return true;
-            if (candidate instanceof Mob m && isTargetingBoss(m.getTarget(), boss)) return true;
+            if (candidate instanceof Mob m && isTargetingBoss(m, boss)) return true;
+            if (boss.getTeam() != null && candidate.getTeam() != null && !boss.isAlliedTo(candidate)) return true;
+            if (candidate instanceof OmegaFloweyEntity) return false;
+            // Protect uninvolved passive farm animals, villagers, and fish from stray bullets
+            if (candidate instanceof net.minecraft.world.entity.animal.Animal
+                    || candidate instanceof net.minecraft.world.entity.npc.AbstractVillager
+                    || candidate instanceof net.minecraft.world.entity.animal.WaterAnimal) {
+                return false;
+            }
+            // Hit all hostile monsters, Wardens, Withers, Dragons, Iron Golems, and custom modded bosses!
+            return true;
+        }
+        if (candidate instanceof OmegaFloweyEntity) return false;
+        if (candidate instanceof net.minecraft.world.entity.animal.Animal
+                || candidate instanceof net.minecraft.world.entity.npc.AbstractVillager
+                || candidate instanceof net.minecraft.world.entity.animal.WaterAnimal) {
             return false;
         }
-        return candidate instanceof Enemy;
+        return true;
     }
 
-    private static boolean isTargetingBoss(@Nullable LivingEntity target, OmegaFloweyEntity boss) {
-        if (target == null) return false;
-        return target == boss || target.getUUID().equals(boss.getUUID());
+    /**
+     * Safely hurts a combat target, automatically routing through Forge PartEntity hitboxes first
+     * for multipart bosses (such as Ender Dragon or modded multipart bosses whose root hurt() ignores direct calls).
+     */
+    public static boolean hurtCombatTarget(LivingEntity target, DamageSource src, float amount) {
+        if (target.isMultipartEntity()) {
+            PartEntity<?>[] subParts = target.getParts();
+            if (subParts != null) {
+                for (PartEntity<?> part : subParts) {
+                    if (part != null && part.hurt(src, amount)) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return target.hurt(src, amount);
+    }
+
+    private static boolean isTargetingBoss(Mob mob, OmegaFloweyEntity boss) {
+        LivingEntity t = mob.getTarget();
+        if (t != null && (t == boss || t.getUUID().equals(boss.getUUID()))) {
+            return true;
+        }
+        if (mob.getLastHurtByMob() == boss) {
+            return true;
+        }
+        // Support Brain-based mobs like Warden, Piglin, Hoglin!
+        if (mob.getBrain().hasMemoryValue(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET)) {
+            LivingEntity bt = mob.getBrain().getMemory(net.minecraft.world.entity.ai.memory.MemoryModuleType.ATTACK_TARGET).orElse(null);
+            if (bt != null && (bt == boss || bt.getUUID().equals(boss.getUUID()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isHostileMob(UUID uuid) {
@@ -201,7 +249,7 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
     @Override
     public void setTarget(@Nullable LivingEntity target) {
         if (target != null) {
-            if (target == this || target instanceof OmegaFloweyEntity || target instanceof WildFloweyEntity
+            if (target == this || target instanceof WildFloweyEntity
                     || target instanceof ChomperVineEntity || target instanceof ActButtonEntity) {
                 return;
             }
@@ -382,11 +430,13 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
         AABB box = new AABB(this.blockPosition()).inflate(64.0);
         for (Mob m : sl.getEntitiesOfClass(Mob.class, box)) {
             if (m != this && !(m instanceof ChomperVineEntity) && !(m instanceof ActButtonEntity)
-                    && !(m instanceof WildFloweyEntity) && !(m instanceof OmegaFloweyEntity)
-                    && isTargetingBoss(m.getTarget(), this)) {
-                hostileMobs.add(m.getUUID());
-                if (this.getTarget() == null) {
-                    super.setTarget(m);
+                    && !(m instanceof WildFloweyEntity)) {
+                boolean opposingTeam = this.getTeam() != null && m.getTeam() != null && !this.isAlliedTo(m);
+                if (isTargetingBoss(m, this) || opposingTeam) {
+                    hostileMobs.add(m.getUUID());
+                    if (this.getTarget() == null) {
+                        super.setTarget(m);
+                    }
                 }
             }
         }
@@ -457,12 +507,19 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
         if (!(this.level() instanceof ServerLevel sl)) return;
 
         battleTicks++;
+        boolean wasPieWeak = phaseManager.isPieWeakened();
         phaseManager.tickStage();
+        if (wasPieWeak && !phaseManager.isPieWeakened()
+                && phaseManager.getStage() == BossPhaseManager.Stage.NORMAL_CYCLE) {
+            setTvExpression(TvExpression.EVIL_GRIN);
+        }
         if (hurtFlashTicks > 0) {
             hurtFlashTicks--;
             this.entityData.set(HURT_FLASH, hurtFlashTicks > 0);
             if (hurtFlashTicks == 0 && phaseManager.getStage() == BossPhaseManager.Stage.NORMAL_CYCLE) {
-                setTvExpression(battleTicks % 40 < 20 ? TvExpression.REAL_FACE_LAUGH : TvExpression.EVIL_GRIN);
+                setTvExpression(phaseManager.isPieWeakened()
+                        ? TvExpression.PANIC_NO
+                        : (battleTicks % 40 < 20 ? TvExpression.REAL_FACE_LAUGH : TvExpression.EVIL_GRIN));
             }
         }
 
@@ -542,16 +599,17 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
         double dirX = toBoss.x / horizDist;
         double dirZ = toBoss.z / horizDist;
 
-        // Stand-your-ground horizontal spacing: don't constantly flee backward when a melee player or mob rushes in!
+        // Stand-your-ground horizontal spacing: let melee players & mobs close in cleanly while staying airborne!
+        double minHold = (target instanceof Player) ? 6.0 : 4.2;
         double desiredDist;
         if (phaseManager.getStage() == BossPhaseManager.Stage.SOUL_PHASE) {
             desiredDist = 17.5;
         } else if (horizDist > 13.0) {
             desiredDist = 11.5;
-        } else if (horizDist < 6.0) {
-            desiredDist = 6.5;
+        } else if (horizDist < minHold) {
+            desiredDist = minHold + 0.3;
         } else {
-            desiredDist = horizDist; // Hold ground gracefully while swaying!
+            desiredDist = horizDist;
         }
 
         double sway = Math.sin(battleTicks * 0.035) * 0.045;
@@ -686,7 +744,8 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                 double ang = (i / 10.0) * Math.PI + drng.nextDouble() * 0.28;
                 Vec3 off = right.scale(Math.cos(ang) * 16.0).add(fwd.scale(Math.sin(ang) * 16.0));
                 Vec3 start = target.position().add(off).add(0, 0.7 + drng.nextDouble() * 2.4, 0);
-                Vec3 aim = target.position().add(right.scale((drng.nextDouble() - 0.5) * 4.5)).add(0, 1.0, 0);
+                Vec3 aim = target.position().add(right.scale((drng.nextDouble() - 0.5) * 4.5))
+                        .add(0, Math.max(0.5, target.getBbHeight() * 0.5), 0);
                 spike.setPos(start.x, start.y, start.z);
                 spike.setup(aim.subtract(start), 20.0f * dmgMul, 15, this, i == 0);
                 sl.addFreshEntity(spike);
@@ -812,8 +871,11 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                 double sweep2 = -sweep1;
                 syncBeamAim(toTarget, (float) sweep1);
                 double[] sweeps = isSub ? new double[]{sweep1} : new double[]{sweep1, sweep2};
+                AABB flameScan = new AABB(this.blockPosition()).inflate(34.0);
                 List<LivingEntity> victims = sl.getEntitiesOfClass(LivingEntity.class,
-                        new AABB(this.blockPosition()).inflate(34.0), e -> isValidCombatTarget(this, e));
+                        flameScan, e -> isValidCombatTarget(this, e));
+                List<PartEntity> partVictims = sl.getEntitiesOfClass(PartEntity.class, flameScan);
+                Set<UUID> flameHitThisTick = new HashSet<>();
                 for (double sw : sweeps) {
                     Vec3 dir = rotateY(toTarget, sw).normalize();
                     for (int i = 1; i <= 28; i++) {
@@ -823,9 +885,20 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                             if (i % 4 == 0) {
                                 sl.sendParticles(ParticleTypes.LAVA, p.x, p.y, p.z, 1, 0.35, 0.35, 0.35, 0.03);
                             }
+                            for (PartEntity<?> part : partVictims) {
+                                if (part.getParent() instanceof LivingEntity parent
+                                        && isValidCombatTarget(this, parent)
+                                        && part.getBoundingBox().inflate(1.9).contains(p)
+                                        && flameHitThisTick.add(parent.getUUID())) {
+                                    DamageSource flameSrc = parent.fireImmune() ? damageSources().mobAttack(this) : damageSources().inFire();
+                                    part.hurt(flameSrc, 13.0f * dmgMul);
+                                    parent.setSecondsOnFire(4);
+                                }
+                            }
                             for (LivingEntity v : victims) {
-                                if (v.getBoundingBox().inflate(1.9).contains(p)) {
-                                    v.hurt(damageSources().inFire(), 13.0f * dmgMul);
+                                if (v.getBoundingBox().inflate(1.9).contains(p) && flameHitThisTick.add(v.getUUID())) {
+                                    DamageSource flameSrc = v.fireImmune() ? damageSources().mobAttack(this) : damageSources().inFire();
+                                    hurtCombatTarget(v, flameSrc, 13.0f * dmgMul);
                                     v.setSecondsOnFire(4);
                                 }
                             }
@@ -835,7 +908,7 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                 if (timer % (isSub ? 6 : 3) == 0) {
                     for (int side : new int[]{-1, 1}) {
                         Vec3 sp = mouthPos.add(right.scale(side * 5.2)).add(0, -0.8 + (rng.nextDouble() - 0.5) * 2.2, 0);
-                        Vec3 v = rotateY(toTarget, (rng.nextDouble() - 0.5) * 0.25).scale(0.84);
+                        Vec3 v = rotateY(targetCenter.subtract(sp).normalize(), (rng.nextDouble() - 0.5) * 0.25).scale(0.84);
                         spawnBullet(sl, OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.PELLET,
                                 sp, v, 11.0f * dmgMul, 0xFFDD66, 80, false));
                     }
@@ -850,10 +923,10 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                     for (int e = 0; e < eyeX.length; e++) {
                         int side = eyeX[e] < 0 ? -1 : 1;
                         Vec3 emit = mouthPos.add(right.scale(eyeX[e])).add(0, e == 0 || e == 3 ? 3.2 : 1.8, 0);
-                        Vec3 vel = toTarget.scale(0.76);
+                        Vec3 vel = targetCenter.subtract(emit).normalize().scale(0.78);
                         OmegaProjectileEntity s1 = OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.SHURIKEN,
                                 emit, vel, 11.5f * dmgMul, 0xFFFFFF, 90, false);
-                        s1.setSineWave(right, 0.52 * side, 0.30, timer * 0.35 + e * 0.8);
+                        s1.setSineWave(right, 0.44 * side, 0.30, timer * 0.35 + e * 0.8);
                         spawnBullet(sl, s1);
                     }
                 }
@@ -902,7 +975,8 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                             double angle = (i / (double) count) * Math.PI + rng.nextDouble() * 0.25;
                             Vec3 offset = right.scale(Math.cos(angle) * 16.0).add(fwd.scale(Math.sin(angle) * 16.0));
                             Vec3 start = target.position().add(offset).add(0, 0.5 + rng.nextDouble() * 2.8, 0);
-                            Vec3 aim = target.position().add(right.scale((rng.nextDouble() - 0.5) * 4.5)).add(0, 1.0, 0);
+                            Vec3 aim = target.position().add(right.scale((rng.nextDouble() - 0.5) * 4.5))
+                                    .add(0, Math.max(0.5, target.getBbHeight() * 0.5), 0);
                             spike.setPos(start.x, start.y, start.z);
                             spike.setup(aim.subtract(start), 20.0f * dmgMul, 16, this, i == 0);
                             sl.addFreshEntity(spike);
@@ -916,22 +990,22 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                     for (LivingEntity victim : sl.getEntitiesOfClass(LivingEntity.class,
                             new AABB(mouthPos.x - 5, mouthPos.y - 5, mouthPos.z - 5, mouthPos.x + 5, mouthPos.y + 5, mouthPos.z + 5),
                             e -> isValidCombatTarget(this, e))) {
-                        victim.hurt(damageSources().mobAttack(this), 19.0f * dmgMul);
+                        hurtCombatTarget(victim, damageSources().mobAttack(this), 19.0f * dmgMul);
                     }
                 }
                 if (timer % (isSub ? 3 : 2) == 0) {
                     int fliesPerTick = isSub ? 2 : 4;
                     for (int f = 0; f < fliesPerTick; f++) {
                         int side = (f % 2 == 0) ? -1 : 1;
-                        Vec3 trapMouth = this.position().add(right.scale(side * 7.0)).add(0, 2.4, 0);
                         Vec3 spawn = target.position()
-                                .add(right.scale(-side * (11.5 + rng.nextDouble() * 4.5)))
-                                .add(fwd.scale((rng.nextDouble() - 0.5) * 8.0))
-                                .add(0, 0.5 + rng.nextDouble() * 3.0, 0);
-                        Vec3 vel = trapMouth.subtract(spawn).normalize().scale(0.68);
+                                .add(right.scale(-side * (11.5 + rng.nextDouble() * 4.0)))
+                                .add(fwd.scale((rng.nextDouble() - 0.5) * 6.5))
+                                .add(0, 0.5 + rng.nextDouble() * 2.2, 0);
+                        Vec3 aimPoint = targetCenter.add(0, (rng.nextDouble() - 0.5) * 1.4, 0);
+                        Vec3 vel = aimPoint.subtract(spawn).normalize().scale(0.72);
                         OmegaProjectileEntity fly = OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.FLY_SWARM,
                                 spawn, vel, 11.0f * dmgMul, 0xFFFFFF, 78, false);
-                        fly.setSineWave(new Vec3(0, 1, 0), 0.22, 0.48, timer + f * 1.4);
+                        fly.setSineWave(new Vec3(0, 1, 0), 0.18, 0.45, timer + f * 1.4);
                         spawnBullet(sl, fly);
                     }
                 }
@@ -974,14 +1048,15 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
         if (target == null) return;
         sl.playSound(null, target.blockPosition(), ModSounds.PELLET.get(), SoundSource.HOSTILE, 1.35f, 1.0f);
         float dmgMul = (float) (double) ModConfig.BOSS_DAMAGE_MULTIPLIER.get();
+        double centerYOff = Math.max(0.5, target.getBbHeight() * 0.5);
         sl.addFreshEntity(OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.RED_CIRCLE_PROP,
                 target.position(), Vec3.ZERO, 0f, 0xFF2828, 22, false).withScale((float) (radius * 0.85)));
         for (int i = 0; i < count; i++) {
             double ang = (i / (double) count) * Math.PI * 2;
-            Vec3 pos = target.position().add(Math.cos(ang) * radius, 1.1 + (i % 2) * 0.45, Math.sin(ang) * radius);
+            Vec3 pos = target.position().add(Math.cos(ang) * radius, centerYOff + (i % 2) * 0.45, Math.sin(ang) * radius);
             OmegaProjectileEntity p = OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.PELLET,
                     pos, Vec3.ZERO, 11.5f * dmgMul, 0xFFFFFF, 78, false);
-            p.setConvergeTarget(target.getX(), target.getY() + 1.05, target.getZ(), 16, 1.08f);
+            p.setConvergeTarget(target.getX(), target.getY() + centerYOff, target.getZ(), 16, 1.08f);
             spawnBullet(sl, p);
         }
     }
@@ -1097,23 +1172,26 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
         float dmgMul = (float) (double) ModConfig.BOSS_DAMAGE_MULTIPLIER.get();
         switch (soul) {
             case CYAN -> {
+                Vec3 tgtMid = target.position().add(0, target.getBbHeight() * 0.5, 0);
                 if (t % 10 == 0) {
                     sl.playSound(null, target.blockPosition(), ModSounds.SOUL_KNIFE.get(), SoundSource.HOSTILE, 1.05f, 1.0f);
                     for (int gx = -5; gx <= 5; gx++) {
                         Vec3 p = target.position().add(right.scale(gx * 2.2)).add(fwd.scale(-9.0)).add(0, 6.5, 0);
+                        Vec3 targetLane = tgtMid.add(right.scale(gx * 1.4));
+                        Vec3 thrust = targetLane.subtract(p).normalize().scale(0.82);
                         OmegaProjectileEntity k = OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.SOUL_KNIFE,
                                 p, Vec3.ZERO, 12.0f * dmgMul, 0x80FFFF, 78, false);
-                        k.setKnifeGridSnap(12, fwd.scale(0.68).add(0, -0.32, 0));
+                        k.setKnifeGridSnap(12, thrust);
                         spawnBullet(sl, k);
                     }
                 }
                 if (t % 18 == 9) {
                     for (int side : new int[]{-1, 1}) {
                         for (int h = 0; h < 3; h++) {
-                            Vec3 p = target.position().add(right.scale(side * 11.0)).add(0, 1.0 + h * 1.4, (rng.nextDouble() - 0.5) * 5.0);
+                            Vec3 p = target.position().add(right.scale(side * 11.0)).add(0, 0.8 + h * 1.2, (rng.nextDouble() - 0.5) * 4.5);
                             OmegaProjectileEntity k = OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.SOUL_KNIFE,
                                     p, Vec3.ZERO, 12.0f * dmgMul, 0x44FFFF, 75, false);
-                            k.setKnifeGridSnap(10, right.scale(-side * 0.85));
+                            k.setKnifeGridSnap(10, right.scale(-side * 0.88));
                             spawnBullet(sl, k);
                         }
                     }
@@ -1124,7 +1202,7 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                     sl.playSound(null, target.blockPosition(), ModSounds.SOUL_GLOVE.get(), SoundSource.HOSTILE, 1.05f, 1.0f);
                     int gap = rng.nextInt(14);
                     double centerShift = ((t / 12) % 3 - 1) * 3.2;
-                    Vec3 center = target.position().add(right.scale(centerShift)).add(0, 1.15, 0);
+                    Vec3 center = target.position().add(right.scale(centerShift)).add(0, Math.max(0.55, target.getBbHeight() * 0.5), 0);
                     double spinDir = ((t / 12) % 2 == 0) ? 0.095 : -0.095;
                     for (int i = 0; i < 14; i++) {
                         if (i == gap || i == (gap + 1) % 14) continue;
@@ -1217,7 +1295,7 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                         }
                     }
                     for (int b = -1; b <= 1; b++) {
-                        Vec3 aimPos = target.position().add(right.scale(b * 2.2)).add(0, 1.05, 0);
+                        Vec3 aimPos = target.position().add(right.scale(b * 2.2)).add(0, Math.max(0.55, target.getBbHeight() * 0.5), 0);
                         sl.addFreshEntity(OmegaProjectileEntity.create(sl, this, OmegaProjectileEntity.Kind.SOUL_RETICLE_PROP,
                                 aimPos, Vec3.ZERO, 0f, 0xFF2222, 14, false));
                         Vec3 v = aimPos.subtract(origin).normalize().scale(1.18);
@@ -1380,10 +1458,15 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
             sl.addFreshEntity(OmegaProjectileEntity.createShockwave(sl, this, ringPos, pulseColor, 2.4f, 1.15f, 10));
         }
 
-        // Multi-target Hyper Laser beam pitched directly into the target (hits ALL combat players & hostile mobs!)
+        // Multi-target Hyper Laser beam pitched directly into the target (hits ALL combat players, mobs & multipart bosses!)
+        AABB laserScan = new AABB(this.blockPosition()).inflate(44.0);
         List<LivingEntity> victims = (t % 5 == 0)
-                ? sl.getEntitiesOfClass(LivingEntity.class, new AABB(this.blockPosition()).inflate(44.0), e -> isValidCombatTarget(this, e))
+                ? sl.getEntitiesOfClass(LivingEntity.class, laserScan, e -> isValidCombatTarget(this, e))
                 : Collections.emptyList();
+        List<PartEntity> partVictims = (t % 5 == 0)
+                ? sl.getEntitiesOfClass(PartEntity.class, laserScan)
+                : Collections.emptyList();
+        Set<UUID> laserHitThisTick = (t % 5 == 0) ? new HashSet<>() : Collections.emptySet();
 
         for (int i = 1; i <= 40; i++) {
             Vec3 p = mouth.add(aimDir.scale(i));
@@ -1392,10 +1475,20 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
                 if (i % 4 == 0) {
                     sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, p.x, p.y, p.z, 3, 1.4, 1.4, 1.4, 0.1);
                 }
+                if (!partVictims.isEmpty()) {
+                    for (PartEntity<?> part : partVictims) {
+                        if (part.getParent() instanceof LivingEntity parent
+                                && isValidCombatTarget(this, parent)
+                                && part.getBoundingBox().inflate(2.6).contains(p)
+                                && laserHitThisTick.add(parent.getUUID())) {
+                            part.hurt(damageSources().mobAttack(this), 24.0f * dmgMul);
+                        }
+                    }
+                }
                 if (!victims.isEmpty()) {
                     for (LivingEntity v : victims) {
-                        if (v.getBoundingBox().inflate(2.6).contains(p)) {
-                            v.hurt(damageSources().mobAttack(this), 24.0f * dmgMul);
+                        if (v.getBoundingBox().inflate(2.6).contains(p) && laserHitThisTick.add(v.getUUID())) {
+                            hurtCombatTarget(v, damageSources().mobAttack(this), 24.0f * dmgMul);
                         }
                     }
                 }
@@ -1618,10 +1711,12 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
             this.kill();
             return true;
         }
-        // Immediate retaliation when struck by ANY hostile mob or Survival player!
-        Entity attackerEnt = source.getEntity();
+        // Immediate retaliation when struck by ANY hostile mob, modded projectile/AOE, or Survival player!
+        Entity attackerEnt = source.getEntity() != null ? source.getEntity() : source.getDirectEntity();
+        if (attackerEnt instanceof net.minecraft.world.entity.projectile.Projectile proj && proj.getOwner() != null) {
+            attackerEnt = proj.getOwner();
+        }
         if (attackerEnt instanceof LivingEntity attacker && attacker != this
-                && !(attacker instanceof OmegaFloweyEntity)
                 && !(attacker instanceof WildFloweyEntity)
                 && !(attacker instanceof ChomperVineEntity)
                 && !(attacker instanceof ActButtonEntity)) {
@@ -1724,16 +1819,52 @@ public class OmegaFloweyEntity extends Mob implements GeoEntity {
         return !getCombatPlayers(sl).isEmpty() || !participants.isEmpty();
     }
 
+    /**
+     * Triggered when a player eats Butterscotch Pie within 72 blocks (Asgore fight homage):
+     * During NORMAL_CYCLE or FINALE, shakes Omega Flowey's old memories for 8 seconds (1/3 armor & toughness,
+     * +80% damage taken) with a shared 30-second boss cooldown.
+     */
+    public boolean tryTriggerButterscotchPieReaction(ServerLevel sl, @Nullable Player eater) {
+        if (!phaseManager.tryActivatePieWeakness()) {
+            return false;
+        }
+        syncDefenseAttributes();
+        hurtFlashTicks = 30;
+        this.entityData.set(HURT_FLASH, true);
+        setTvExpression(TvExpression.PANIC_NO);
+
+        sl.addFreshEntity(OmegaProjectileEntity.createShockwave(
+                sl, this, this.position().add(0, 6.0, 0), 0xFFD060, 2.2f, 1.25f, 14));
+        sl.sendParticles(ParticleTypes.END_ROD, getX(), getY() + 6.5, getZ(), 24, 3.0, 2.8, 3.0, 0.12);
+        sl.sendParticles(ParticleTypes.CRIT, getX(), getY() + 6.5, getZ(), 18, 2.6, 2.4, 2.6, 0.15);
+
+        sl.playSound(null, blockPosition(), ModSounds.SOUL_REVOLT.get(), SoundSource.HOSTILE, 1.65f, 1.15f);
+        sl.playSound(null, blockPosition(), ModSounds.STATIC_NOISE.get(), SoundSource.HOSTILE, 1.45f, 1.05f);
+
+        String debuffNote = (phaseManager.getStage() == BossPhaseManager.Stage.FINALE)
+                ? "8秒間 被ダメージ+80%"
+                : "8秒間 防御1/3・被ダメージ+80%";
+        broadcastOverlay(sl, S2CBossOverlayPacket.Kind.SUBTITLE, 85, 1.0f,
+                "§e* バタースコッチの甘い香りが漂った… §cオメガフラウィーは昔の記憶を思い出し怯んだ！（" + debuffNote + "）");
+        broadcastOverlay(sl, S2CBossOverlayPacket.Kind.COLOR_FLASH, 8, 0.45f, "#FFD066");
+        broadcastOverlay(sl, S2CBossOverlayPacket.Kind.SHAKE, 16, 0.9f, "");
+        updateBossBar();
+        return true;
+    }
+
     private void updateBossBar() {
         float prog = Math.max(0.0f, Math.min(1.0f, this.getHealth() / this.getMaxHealth()));
         bossEvent.setProgress(prog);
         String hpTag = String.format(" (%d / %d)", Math.round(getHealth()), Math.round(getMaxHealth()));
+        boolean pieWeak = phaseManager.isPieWeakened();
+        int activeDef = (int) Math.round(phaseManager.getActiveArmor());
+        String weakTag = pieWeak ? " §6[記憶の揺らぎ: 被ダメ+80%]" : "";
         String title = switch (phaseManager.getStage()) {
             case SOUL_WARNING, SOUL_PHASE -> "§eオメガフラウィー [" + phaseManager.getActiveSoul().getJaName() + "のソウル戦]" + hpTag;
-            case FINALE -> "§aオメガフラウィー [FINALE / DEFENSE: 0]" + hpTag;
+            case FINALE -> "§aオメガフラウィー [FINALE / DEFENSE: 0]" + weakTag + hpTag;
             case SAVE_OVERWRITE_LASER -> "§4FILE 3 LOADED..." + hpTag;
             case PELLET_TRAP, SOUL_REVOLT -> "§fNO... NO... NO!!!";
-            default -> "§cオメガフラウィー [Cycle " + (phaseManager.getSoulsCleared() + 1) + "/6 / DEF:30]" + hpTag;
+            default -> "§cオメガフラウィー [Cycle " + (phaseManager.getSoulsCleared() + 1) + "/6 / DEF:" + activeDef + "]" + weakTag + hpTag;
         };
         bossEvent.setName(Component.literal(title));
     }

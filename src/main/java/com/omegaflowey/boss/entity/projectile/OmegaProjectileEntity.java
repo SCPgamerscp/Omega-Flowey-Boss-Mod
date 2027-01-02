@@ -393,12 +393,13 @@ public class OmegaProjectileEntity extends Projectile {
 
     /**
      * Always returns an armor-respecting DamageSource (never indirectMagic / onFire) so Armor,
-     * Armor Toughness, and Protection enchantments work fully!
+     * Armor Toughness, and Protection enchantments work fully, while NOT triggering IS_PROJECTILE immunity
+     * on Endermen, <50% HP Withers, or projectile-immune modded bosses!
      */
     private DamageSource buildArmorRespectingDamageSource() {
         Entity owner = this.getOwner();
         if (owner instanceof LivingEntity living) {
-            return this.damageSources().mobProjectile(this, living);
+            return this.damageSources().mobAttack(living);
         }
         return this.damageSources().thrown(this, owner);
     }
@@ -528,7 +529,7 @@ public class OmegaProjectileEntity extends Projectile {
                 orbitCenterY += orbitDriftY;
                 orbitCenterZ += orbitDriftZ;
                 orbitAngle += orbitAngularVel;
-                orbitRadius = Math.max(0.7, orbitRadius - orbitShrinkRate);
+                orbitRadius = Math.max(0.25, orbitRadius - orbitShrinkRate);
                 double nx = orbitCenterX + Math.cos(orbitAngle) * orbitRadius;
                 double nz = orbitCenterZ + Math.sin(orbitAngle) * orbitRadius;
                 Vec3 v = new Vec3(nx - getX(), orbitCenterY - getY(), nz - getZ());
@@ -552,15 +553,29 @@ public class OmegaProjectileEntity extends Projectile {
             }
         }
 
-        // Collision checks (non-armor-piercing, preserving vanilla 0.5s i-frames; full Mob Battle LivingEntity support!)
+        // Collision checks (non-armor-piercing, preserving vanilla 0.5s i-frames; swept AABB + multipart boss support!)
         Kind k = getKind();
         if (k == Kind.FIRE_PILLAR_PROP) {
             if (age % 5 == 0) {
-                for (LivingEntity le : this.level().getEntitiesOfClass(LivingEntity.class,
-                        this.getBoundingBox().inflate(2.2, 8.0, 2.2),
+                AABB pillarBox = this.getBoundingBox().inflate(2.4, 8.5, 2.4);
+                java.util.Set<UUID> pillarHit = new java.util.HashSet<>();
+                for (net.minecraftforge.entity.PartEntity<?> part : this.level().getEntitiesOfClass(
+                        net.minecraftforge.entity.PartEntity.class, pillarBox)) {
+                    if (part.getParent() instanceof LivingEntity parent
+                            && OmegaFloweyEntity.isValidCombatTarget(this.getOwner(), parent)
+                            && pillarHit.add(parent.getUUID())) {
+                        DamageSource fireSrc = parent.fireImmune() ? buildArmorRespectingDamageSource() : this.damageSources().inFire();
+                        part.hurt(fireSrc, damage);
+                        parent.setSecondsOnFire(4);
+                    }
+                }
+                for (LivingEntity le : this.level().getEntitiesOfClass(LivingEntity.class, pillarBox,
                         e -> OmegaFloweyEntity.isValidCombatTarget(this.getOwner(), e))) {
-                    le.hurt(this.damageSources().inFire(), damage);
-                    le.setSecondsOnFire(4);
+                    if (pillarHit.add(le.getUUID())) {
+                        DamageSource fireSrc = le.fireImmune() ? buildArmorRespectingDamageSource() : this.damageSources().inFire();
+                        OmegaFloweyEntity.hurtCombatTarget(le, fireSrc, damage);
+                        le.setSecondsOnFire(4);
+                    }
                 }
             }
         } else if (!isProp) {
@@ -580,11 +595,12 @@ public class OmegaProjectileEntity extends Projectile {
                     return;
                 }
             } else if (friendly) {
-                List<LivingEntity> hits = this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(1.0),
+                AABB swept = this.getBoundingBox().minmax(new AABB(xo, yo, zo, xo, yo, zo)).inflate(1.0);
+                List<LivingEntity> hits = this.level().getEntitiesOfClass(LivingEntity.class, swept,
                         e -> e != this.getOwner() && !(e instanceof Player) && e.isAlive());
                 if (!hits.isEmpty()) {
                     LivingEntity tgt = hits.get(0);
-                    tgt.hurt(buildArmorRespectingDamageSource(), damage);
+                    OmegaFloweyEntity.hurtCombatTarget(tgt, buildArmorRespectingDamageSource(), damage);
                     if (this.level() instanceof ServerLevel sl) {
                         sl.sendParticles(ParticleTypes.CRIT, getX(), getY() + 0.3, getZ(), 6, 0.25, 0.25, 0.25, 0.15);
                     }
@@ -592,12 +608,32 @@ public class OmegaProjectileEntity extends Projectile {
                     return;
                 }
             } else {
-                double rad = Math.min(1.15, 0.48 + getRenderScale() * 0.28);
-                List<LivingEntity> hits = this.level().getEntitiesOfClass(LivingEntity.class, this.getBoundingBox().inflate(rad),
+                double rad = Math.min(1.25, 0.55 + getRenderScale() * 0.30);
+                // Swept AABB from previous tick pos (xo, yo, zo) to current pos eliminates fast-bullet tunneling!
+                AABB swept = this.getBoundingBox().minmax(new AABB(xo, yo, zo, xo, yo, zo)).inflate(rad);
+                // Check Forge PartEntity hitboxes FIRST so Ender Dragon & multipart modded bosses always register hits!
+                List<net.minecraftforge.entity.PartEntity> partHits =
+                        this.level().getEntitiesOfClass(net.minecraftforge.entity.PartEntity.class, swept);
+                for (net.minecraftforge.entity.PartEntity<?> part : partHits) {
+                    if (part.getParent() instanceof LivingEntity parent
+                            && OmegaFloweyEntity.isValidCombatTarget(this.getOwner(), parent)) {
+                        part.hurt(buildArmorRespectingDamageSource(), damage);
+                        if (k == Kind.SOUL_FIRE_DROP) {
+                            parent.setSecondsOnFire(3);
+                        }
+                        if (this.level() instanceof ServerLevel sl) {
+                            sl.sendParticles(k == Kind.SOUL_FIRE_DROP ? ParticleTypes.FLAME : ParticleTypes.CRIT,
+                                    getX(), getY() + 0.3, getZ(), 6, 0.25, 0.25, 0.25, 0.12);
+                        }
+                        this.discard();
+                        return;
+                    }
+                }
+                List<LivingEntity> hits = this.level().getEntitiesOfClass(LivingEntity.class, swept,
                         e -> OmegaFloweyEntity.isValidCombatTarget(this.getOwner(), e));
                 if (!hits.isEmpty()) {
                     LivingEntity tgt = hits.get(0);
-                    tgt.hurt(buildArmorRespectingDamageSource(), damage);
+                    OmegaFloweyEntity.hurtCombatTarget(tgt, buildArmorRespectingDamageSource(), damage);
                     if (k == Kind.SOUL_FIRE_DROP) {
                         tgt.setSecondsOnFire(3);
                     }

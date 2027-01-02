@@ -134,10 +134,20 @@ public class VineSpikeEntity extends Entity {
                         sl.sendParticles(ParticleTypes.CRIT, p.x, p.y, p.z, 2, 0.25, 0.25, 0.25, 0.12);
                     }
                     AABB hit = new AABB(p.x - 1.05, p.y - 1.05, p.z - 1.05, p.x + 1.05, p.y + 1.05, p.z + 1.05);
+                    for (net.minecraftforge.entity.PartEntity<?> part : sl.getEntitiesOfClass(
+                            net.minecraftforge.entity.PartEntity.class, hit)) {
+                        if (part.getParent() instanceof LivingEntity parent
+                                && com.omegaflowey.boss.entity.OmegaFloweyEntity.isValidCombatTarget(ownerEnt, parent)
+                                && hitEntities.add(parent.getUUID()) && part.hurt(dmgSrc, damage)) {
+                            Vec3 cur = parent.getDeltaMovement();
+                            parent.setDeltaMovement(cur.x + dir.x * 0.55, Math.max(cur.y, 1.34), cur.z + dir.z * 0.55);
+                            parent.hurtMarked = true;
+                        }
+                    }
                     for (LivingEntity le : sl.getEntitiesOfClass(LivingEntity.class, hit,
                             x -> com.omegaflowey.boss.entity.OmegaFloweyEntity.isValidCombatTarget(ownerEnt, x))) {
                         // Only launch once per hit (no multi-segment / multi-vine stacking); vy=1.34 peaks at ~10 blocks!
-                        if (hitEntities.add(le.getUUID()) && le.hurt(dmgSrc, damage)) {
+                        if (hitEntities.add(le.getUUID()) && com.omegaflowey.boss.entity.OmegaFloweyEntity.hurtCombatTarget(le, dmgSrc, damage)) {
                             Vec3 cur = le.getDeltaMovement();
                             le.setDeltaMovement(cur.x + dir.x * 0.55, Math.max(cur.y, 1.34), cur.z + dir.z * 0.55);
                             le.hurtMarked = true;

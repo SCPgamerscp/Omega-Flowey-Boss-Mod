@@ -116,12 +116,24 @@ public class FloweyNukeEntity extends Entity implements GeoEntity {
                 lvl.explode(this, getX(), getY(), getZ(), 3.8f, Level.ExplosionInteraction.MOB);
             }
             AABB blast = new AABB(blockPosition()).inflate(4.8, 12.0, 4.8);
+            var dmgSrc = this.damageSources().explosion(this, owner != null ? owner : this);
+            java.util.Set<UUID> damaged = new java.util.HashSet<>();
+            for (net.minecraftforge.entity.PartEntity<?> part : lvl.getEntitiesOfClass(
+                    net.minecraftforge.entity.PartEntity.class, blast)) {
+                if (part.getParent() instanceof net.minecraft.world.entity.LivingEntity parent
+                        && com.omegaflowey.boss.entity.OmegaFloweyEntity.isValidCombatTarget(owner, parent)
+                        && damaged.add(parent.getUUID())) {
+                    part.hurt(dmgSrc, damage);
+                    parent.setSecondsOnFire(4);
+                }
+            }
             for (net.minecraft.world.entity.LivingEntity le : lvl.getEntitiesOfClass(
                     net.minecraft.world.entity.LivingEntity.class, blast,
                     e -> com.omegaflowey.boss.entity.OmegaFloweyEntity.isValidCombatTarget(owner, e))) {
-                // Explosion damage respects Armor, Armor Toughness, and Protection!
-                le.hurt(this.damageSources().explosion(this, owner != null ? owner : this), damage);
-                le.setSecondsOnFire(4);
+                if (damaged.add(le.getUUID())) {
+                    com.omegaflowey.boss.entity.OmegaFloweyEntity.hurtCombatTarget(le, dmgSrc, damage);
+                    le.setSecondsOnFire(4);
+                }
             }
         }
         this.discard();

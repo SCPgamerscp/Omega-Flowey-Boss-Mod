@@ -26,6 +26,7 @@ public class ModCreativeTabs {
                         output.accept(ModItems.SOUL_BANDAGE.get());
                         output.accept(ModItems.KINDNESS_DISH.get());
                         output.accept(ModItems.HOPE_CLOVER.get());
+                        output.accept(ModItems.BUTTERSCOTCH_PIE.get());
                         output.accept(ModItems.SOUL_HELMET.get());
                         output.accept(ModItems.SOUL_CHESTPLATE.get());
                         output.accept(ModItems.SOUL_LEGGINGS.get());
